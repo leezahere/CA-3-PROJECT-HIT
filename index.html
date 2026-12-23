@@ -1,0 +1,1799 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Water Supply Network Design | PCC-CSE 301 — Group 2</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            navy: '#0B1F3A',
+            ice: '#F4F9FC',
+            aqua: '#0284C7',
+            cyanflow: '#06B6D4',
+            emeraldpipe: '#10B981',
+            coralreject: '#EF4444',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Blueprint grid background for the interactive simulator */
+    .blueprint-grid {
+      background-color: #f8fcff;
+      background-image:
+        linear-gradient(to right, rgba(2, 132, 199, 0.08) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(2, 132, 199, 0.08) 1px, transparent 1px),
+        linear-gradient(to right, rgba(11, 31, 58, 0.05) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(11, 31, 58, 0.05) 1px, transparent 1px);
+      background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px;
+    }
+
+    /* Animated water flow dashes along selected MST / Shortest Path pipelines */
+    @keyframes waterFlow {
+      from { stroke-dashoffset: 24; }
+      to { stroke-dashoffset: 0; }
+    }
+
+    .pipe-flow-anim {
+      stroke-dasharray: 8 4;
+      animation: waterFlow 0.75s linear infinite;
+    }
+
+    .pipe-glow {
+      filter: drop-shadow(0 0 6px rgba(16, 185, 129, 0.55));
+    }
+
+    .pipe-eval-glow {
+      filter: drop-shadow(0 0 7px rgba(245, 158, 11, 0.8));
+    }
+
+    .node-supplied-glow {
+      filter: drop-shadow(0 0 8px rgba(2, 132, 199, 0.45));
+    }
+
+    /* Subtle custom scrollbar */
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(11, 31, 58, 0.05); border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(2, 132, 199, 0.35); border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: rgba(2, 132, 199, 0.6); }
+
+    .no-select {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  </style>
+</head>
+<body class="bg-ice text-slate-800 font-sans antialiased selection:bg-sky-200 selection:text-navy">
+
+  <!-- ==================== STICKY NAVIGATION BAR ==================== -->
+  <header class="sticky top-0 z-50 bg-navy/95 backdrop-blur-md text-white border-b border-sky-900/60 shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16">
+        <a href="#overview" class="flex items-center gap-3 group">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-cyan-600 flex items-center justify-center shadow-md shadow-sky-500/20 group-hover:scale-105 transition-transform">
+            <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 2.69l5.66 5.66a8 8 0 11-11.31 0z" />
+            </svg>
+          </div>
+          <div>
+            <span class="font-bold text-sm sm:text-base tracking-tight block leading-tight">Water Supply Network Design</span>
+            <span class="text-[11px] text-sky-300 font-mono block leading-tight">PCC-CSE 301 • Group 2 • CO4</span>
+          </div>
+        </a>
+
+        <nav class="hidden md:flex items-center gap-1 text-sm font-medium">
+          <a href="#overview" class="px-3.5 py-2 rounded-lg text-slate-200 hover:text-white hover:bg-white/10 transition-colors">Overview</a>
+          <a href="#simulator" class="px-3.5 py-2 rounded-lg text-sky-300 hover:text-white hover:bg-sky-500/20 transition-colors">Simulator</a>
+          <a href="#dsa-concepts" class="px-3.5 py-2 rounded-lg text-slate-200 hover:text-white hover:bg-white/10 transition-colors">DSA Concepts</a>
+          <a href="#code" class="px-3.5 py-2 rounded-lg text-slate-200 hover:text-white hover:bg-white/10 transition-colors">Code</a>
+          <a href="#team" class="px-3.5 py-2 rounded-lg text-slate-200 hover:text-white hover:bg-white/10 transition-colors">Team</a>
+        </nav>
+
+        <button id="mobileMenuBtn" class="md:hidden p-2 rounded-lg text-slate-200 hover:bg-white/10 focus:outline-none" aria-label="Toggle navigation">
+          <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="mobileMenu" class="hidden md:hidden bg-navy border-t border-sky-900/60 px-4 pt-2 pb-4 space-y-1">
+      <a href="#overview" class="block px-3 py-2.5 rounded-lg text-slate-200 hover:bg-white/10">Overview</a>
+      <a href="#simulator" class="block px-3 py-2.5 rounded-lg text-sky-300 font-medium hover:bg-sky-500/20">Simulator</a>
+      <a href="#dsa-concepts" class="block px-3 py-2.5 rounded-lg text-slate-200 hover:bg-white/10">DSA Concepts</a>
+      <a href="#code" class="block px-3 py-2.5 rounded-lg text-slate-200 hover:bg-white/10">Code</a>
+      <a href="#team" class="block px-3 py-2.5 rounded-lg text-slate-200 hover:bg-white/10">Team</a>
+    </div>
+  </header>
+
+  <!-- ==================== SECTION 1: HERO & PROJECT OVERVIEW ==================== -->
+  <section id="overview" class="relative overflow-hidden bg-gradient-to-b from-navy via-[#0F2A4D] to-[#133661] text-white pt-14 pb-20 lg:pt-20 lg:pb-24">
+    <div class="absolute -top-24 -right-24 w-96 h-96 bg-sky-500/15 rounded-full blur-3xl pointer-events-none"></div>
+    <div class="absolute bottom-0 left-1/4 w-80 h-80 bg-cyan-400/10 rounded-full blur-3xl pointer-events-none"></div>
+
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+      <!-- Verified Course Metadata Badges -->
+      <div class="flex flex-wrap items-center gap-2 mb-6">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-semibold bg-sky-500/20 text-sky-200 border border-sky-400/30">
+          <span class="w-2 h-2 rounded-full bg-sky-400 animate-pulse"></span>
+          PCC-CSE 301
+        </span>
+        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-white/10 text-slate-200 border border-white/15">
+          Data Structure &amp; Algorithm (2026–27)
+        </span>
+        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/30">
+          CA 2 Assignment (PPT)
+        </span>
+        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+          Group 2
+        </span>
+        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-400/30">
+          CO4: Graph Algorithms &amp; Trees
+        </span>
+      </div>
+
+      <!-- Headline & Subtitle -->
+      <div class="max-w-3xl">
+        <h1 class="text-3xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight mb-5">
+          Water Supply <span class="text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-cyan-300 to-emerald-300">Network Design</span>
+        </h1>
+        <p class="text-base sm:text-lg text-slate-200/90 leading-relaxed mb-8">
+          Optimizing municipal pipeline infrastructure using weighted undirected graphs, <strong>Minimum Spanning Trees (Kruskal's &amp; Prim's)</strong> to minimize total construction cost, and <strong>Shortest Path Trees (Dijkstra's)</strong> to minimize delivery distance and hydraulic head-loss from the main reservoir to every sector.
+        </p>
+
+        <div class="flex flex-wrap gap-3">
+          <a href="#simulator" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-white font-semibold shadow-lg shadow-sky-500/25 transition-all">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            Launch Interactive Simulator
+          </a>
+          <a href="#dsa-concepts" class="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-medium border border-white/15 transition-all">
+            Explore DSA Concepts
+          </a>
+        </div>
+      </div>
+
+      <!-- 3 Highlight Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mt-12">
+        <div class="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-5 hover:bg-white/10 transition-colors">
+          <div class="text-emerald-300 font-mono text-xs uppercase tracking-wider mb-1.5">Minimum Pipe Cost</div>
+          <div class="text-lg font-bold text-white mb-1.5">V &minus; 1 Pipes, 0 Cycles</div>
+          <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">Minimum Spanning Trees (Kruskal's &amp; Prim's) connect all V sectors with the lowest possible total pipeline laying cost and zero redundant loops.</p>
+        </div>
+        <div class="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-5 hover:bg-white/10 transition-colors">
+          <div class="text-sky-300 font-mono text-xs uppercase tracking-wider mb-1.5">Shortest Delivery Path</div>
+          <div class="text-lg font-bold text-white mb-1.5">Minimal Head-Loss</div>
+          <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">Dijkstra's Algorithm computes the shortest path tree from the main reservoir to every sector, ensuring reliable water pressure across the city.</p>
+        </div>
+        <div class="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-5 hover:bg-white/10 transition-colors">
+          <div class="text-cyan-300 font-mono text-xs uppercase tracking-wider mb-1.5">Interactive Live Simulation</div>
+          <div class="text-lg font-bold text-white mb-1.5">Step-by-Step Verification</div>
+          <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">Test preset municipal layouts or design custom networks, stepping forward and backward through Union-Find sets, Priority Queues, and Distance Tables.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 2: INTERACTIVE WATER SUPPLY NETWORK SIMULATOR ==================== -->
+  <section id="simulator" class="py-14 lg:py-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <!-- Heading & Presets -->
+      <div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+        <div>
+          <span class="text-xs font-mono font-semibold uppercase tracking-wider text-aqua">Interactive Lab</span>
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-navy mt-1">Water Supply Network Simulator</h2>
+          <p class="text-sm text-slate-600 mt-1">Edit sectors and pipelines, then run Kruskal's, Prim's, or Dijkstra's algorithm step-by-step.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide mr-1">Preset City:</span>
+          <button onclick="loadPreset('smartCity')" id="preset-smartCity" class="preset-btn px-3.5 py-2 rounded-xl text-xs font-semibold transition-all bg-navy text-white shadow-sm">
+            Smart City Grid (7)
+          </button>
+          <button onclick="loadPreset('campus')" id="preset-campus" class="preset-btn px-3.5 py-2 rounded-xl text-xs font-semibold transition-all bg-white text-slate-700 border border-slate-200 hover:border-sky-400">
+            Campus Network (6)
+          </button>
+          <button onclick="loadPreset('township')" id="preset-township" class="preset-btn px-3.5 py-2 rounded-xl text-xs font-semibold transition-all bg-white text-slate-700 border border-slate-200 hover:border-sky-400">
+            Township Expansion (9)
+          </button>
+        </div>
+      </div>
+
+      <!-- Disconnected Graph Warning Banner -->
+      <div id="disconnectedWarning" class="hidden mb-4 p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs sm:text-sm flex items-center gap-2.5">
+        <svg class="w-5 h-5 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+        </svg>
+        <span><strong>Disconnected Network Detected:</strong> Some sectors are unreachable from the source. The algorithm will compute a spanning forest / partial shortest-path tree for reachable sectors only.</span>
+      </div>
+
+      <!-- Control Bar Card -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 mb-5 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <!-- Editing Toolbar -->
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide mr-1">Tool:</span>
+            <button onclick="setMode('select')" id="mode-select" class="mode-btn px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-sky-600 text-white shadow-sm transition-all">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15 15l-2 5L9 9l11 4-5 2zm0 0l5 5" /></svg>
+              Select / Drag
+            </button>
+            <button onclick="setMode('addNode')" id="mode-addNode" class="mode-btn px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 transition-all">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" /></svg>
+              Add Sector
+            </button>
+            <button onclick="setMode('addEdge')" id="mode-addEdge" class="mode-btn px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 transition-all">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" /></svg>
+              Add Pipe
+            </button>
+            <button onclick="setMode('delete')" id="mode-delete" class="mode-btn px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-slate-100 text-slate-700 hover:bg-red-50 hover:text-red-600 transition-all">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+              Delete
+            </button>
+            <button onclick="resetCurrentPreset()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all">
+              Reset Preset
+            </button>
+          </div>
+
+          <!-- Algorithm & Source Selectors -->
+          <div class="flex flex-wrap items-center gap-2">
+            <label for="algoSelect" class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Algorithm:</label>
+            <select id="algoSelect" onchange="onAlgoChange()" class="px-3 py-2 rounded-xl text-xs font-semibold bg-ice border border-slate-300 text-navy focus:outline-none focus:ring-2 focus:ring-sky-500">
+              <option value="kruskal">Kruskal's Algorithm (MST — Union-Find)</option>
+              <option value="prim">Prim's Algorithm (MST — Min-Heap)</option>
+              <option value="dijkstra">Dijkstra's Algorithm (Shortest Path Tree)</option>
+            </select>
+
+            <div id="sourceNodeWrap" class="hidden flex items-center gap-1.5">
+              <label for="sourceNodeSelect" class="text-xs font-semibold text-slate-500">Source:</label>
+              <select id="sourceNodeSelect" onchange="resetVisualization()" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-sky-50 border border-sky-300 text-navy focus:outline-none focus:ring-2 focus:ring-sky-500"></select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Playback Controls Row -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100">
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="togglePlayPause()" id="btnPlayPause" class="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm flex items-center gap-1.5 transition-all">
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" /></svg>
+              <span id="playPauseLabel">Run Full</span>
+            </button>
+            <button onclick="stepBackward()" id="btnStepBack" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center gap-1.5 transition-all">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" /></svg>
+              Step Back
+            </button>
+            <button onclick="stepForward()" id="btnStepFwd" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white shadow-sm flex items-center gap-1.5 transition-all">
+              Step Forward
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" /></svg>
+            </button>
+            <button onclick="resetVisualization()" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center gap-1.5 transition-all">
+              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+              Reset
+            </button>
+          </div>
+
+          <!-- Mode Hint & Speed Slider -->
+          <div class="flex flex-wrap items-center gap-4">
+            <div id="modeHint" class="text-xs text-slate-500 italic hidden sm:block">
+              Tip: Drag any sector node to rearrange the city blueprint.
+            </div>
+            <div class="flex items-center gap-2">
+              <label for="speedSlider" class="text-xs font-semibold text-slate-500">Speed:</label>
+              <input id="speedSlider" type="range" min="1" max="3" step="1" value="2" onchange="updateSpeedLabel()" class="w-20 accent-sky-600 cursor-pointer" />
+              <span id="speedLabel" class="text-xs font-mono font-semibold text-navy w-12">Normal</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Simulator Grid: Canvas (Left) + Live Metrics & Inspector (Right) -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <!-- SVG Blueprint Canvas -->
+        <div class="lg:col-span-8 bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-slate-600">
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-1 rounded bg-slate-400"></span> Candidate</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-1 rounded bg-amber-500"></span> Evaluating</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-1.5 rounded bg-emerald-500"></span> Selected / Flow</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-1 rounded border-b-2 border-dashed border-red-500"></span> Rejected (Cycle)</span>
+            </div>
+            <span id="statusBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-sky-100 text-sky-800">Ready</span>
+          </div>
+
+          <div class="relative w-full aspect-[16/10] min-h-[340px] blueprint-grid no-select">
+            <svg id="networkSvg" viewBox="0 0 800 500" class="w-full h-full block touch-none cursor-default">
+              <defs>
+                <linearGradient id="waterGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stop-color="#0284C7" />
+                  <stop offset="100%" stop-color="#10B981" />
+                </linearGradient>
+              </defs>
+              <g id="edgesLayer"></g>
+              <g id="nodesLayer"></g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Live Side Panel -->
+        <div class="lg:col-span-4 space-y-4">
+          <!-- Real-Time Cost Metrics -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4">
+            <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center justify-between">
+              <span>Live Network Metrics</span>
+              <span id="pipesSelectedBadge" class="px-2 py-0.5 rounded-md bg-slate-100 text-navy font-mono">0 / 0 Pipes</span>
+            </h3>
+            <div class="grid grid-cols-2 gap-3">
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+                <div class="text-[11px] text-slate-500 font-medium">Proposed Pipe Cost</div>
+                <div id="metricRawCost" class="text-lg font-extrabold text-navy font-mono mt-0.5">₹0L</div>
+              </div>
+              <div class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
+                <div id="metricOptLabel" class="text-[11px] text-emerald-700 font-medium">Optimized MST Cost</div>
+                <div id="metricOptCost" class="text-lg font-extrabold text-emerald-700 font-mono mt-0.5">₹0L</div>
+              </div>
+              <div class="col-span-2 p-3 rounded-xl bg-gradient-to-r from-sky-50 to-cyan-50 border border-sky-200/70 flex items-center justify-between">
+                <div>
+                  <div class="text-[11px] text-sky-800 font-semibold">Total Cost Saved</div>
+                  <div id="metricSaved" class="text-xl font-extrabold text-sky-700 font-mono">₹0L (0%)</div>
+                </div>
+                <div class="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-600 flex items-center justify-center">
+                  <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live Data Structure Inspector -->
+          <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4">
+            <h3 id="dsInspectorTitle" class="text-xs font-mono font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+              Disjoint Sets (Union-Find)
+            </h3>
+            <div id="dsInspectorContent" class="text-xs space-y-2 max-h-40 overflow-y-auto custom-scroll pr-1 text-slate-600">
+              Click <strong>Run Full</strong> or <strong>Step Forward</strong> to inspect the live data structures.
+            </div>
+          </div>
+
+          <!-- Step-by-Step Execution Log -->
+          <div class="bg-navy rounded-2xl shadow-sm border border-sky-900/60 p-4 text-slate-100">
+            <div class="flex items-center justify-between mb-2.5">
+              <h3 class="text-xs font-mono font-bold uppercase tracking-wider text-sky-300">Execution Log</h3>
+              <span id="stepCounter" class="text-[11px] font-mono text-slate-400">Step 0 / 0</span>
+            </div>
+            <div id="executionLog" class="space-y-2 h-44 overflow-y-auto custom-scroll pr-1 font-mono text-[11px] leading-relaxed">
+              <div class="text-slate-400 italic">Waiting to start simulation...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 3: DSA CONCEPTS & ALGORITHM COMPARISON ==================== -->
+  <section id="dsa-concepts" class="py-14 lg:py-20 bg-white border-y border-slate-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="max-w-2xl mb-10">
+        <span class="text-xs font-mono font-semibold uppercase tracking-wider text-aqua">CO4: Graph Algorithms &amp; Trees</span>
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-navy mt-1">DSA Concepts &amp; Graph Modeling</h2>
+        <p class="text-sm text-slate-600 mt-2">Mapping real-world municipal water distribution systems to formal graph data structures and greedy optimization algorithms.</p>
+      </div>
+
+      <!-- Graph Modeling & Core Data Structures Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5 mb-8">
+        <div class="p-5 rounded-2xl bg-ice border border-slate-200/80 hover:border-sky-300 transition-colors">
+          <div class="w-10 h-10 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center font-mono font-bold mb-3.5">G(V,E)</div>
+          <h3 class="font-bold text-navy text-base mb-1.5">Graph Modeling</h3>
+          <p class="text-xs sm:text-sm text-slate-600 leading-relaxed"><strong>Vertices (V)</strong> represent reservoirs, tanks, and residential sectors. <strong>Edges (E)</strong> represent proposed pipelines with <strong>Weights (W)</strong> for laying cost (₹ Lakhs) or length/head-loss.</p>
+        </div>
+
+        <div class="p-5 rounded-2xl bg-ice border border-slate-200/80 hover:border-sky-300 transition-colors">
+          <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-mono font-bold mb-3.5">List</div>
+          <h3 class="font-bold text-navy text-base mb-1.5">Adjacency &amp; Edge Lists</h3>
+          <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">An <strong>Edge List</strong> stores all (u, v, w) pipes for sorting in Kruskal's. An <strong>Adjacency List</strong> stores neighbor lists per sector for O(V + E) traversal in Prim's &amp; Dijkstra's.</p>
+        </div>
+
+        <div class="p-5 rounded-2xl bg-ice border border-slate-200/80 hover:border-emerald-300 transition-colors">
+          <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-mono font-bold mb-3.5">DSU</div>
+          <h3 class="font-bold text-navy text-base mb-1.5">Disjoint Set Union</h3>
+          <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">With <strong>Union by Rank</strong> and <strong>Path Compression</strong>, DSU tracks connected water components and detects cycle-forming pipes in near-constant O(&alpha;(V)) time.</p>
+        </div>
+
+        <div class="p-5 rounded-2xl bg-ice border border-slate-200/80 hover:border-amber-300 transition-colors">
+          <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center font-mono font-bold mb-3.5">Heap</div>
+          <h3 class="font-bold text-navy text-base mb-1.5">Binary Min-Heap</h3>
+          <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">A <strong>Priority Queue</strong> that extracts the minimum-cost frontier pipe (Prim's) or minimum-distance sector (Dijkstra's) in O(log V) time.</p>
+        </div>
+      </div>
+
+      <!-- Key Distinction Callout -->
+      <div class="mb-10 p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-sky-50 via-cyan-50 to-emerald-50 border border-sky-200/80 flex flex-col sm:flex-row gap-4 items-start">
+        <div class="w-10 h-10 rounded-xl bg-navy text-sky-300 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+        </div>
+        <div>
+          <h3 class="font-bold text-navy text-sm sm:text-base mb-1">Key Engineering Distinction: MST vs. Shortest-Path Tree</h3>
+          <p class="text-xs sm:text-sm text-slate-700 leading-relaxed">
+            A <strong>Minimum Spanning Tree (Kruskal's / Prim's)</strong> minimizes the <em>total combined cost</em> of laying pipes across the entire city, even if a specific sector's path from the reservoir is slightly longer. In contrast, a <strong>Shortest-Path Tree (Dijkstra's)</strong> minimizes the <em>individual cumulative distance/head-loss</em> from the reservoir to each sector independently, which is critical when maintaining minimum water pressure at distant hospitals or high-rise zones.
+          </p>
+        </div>
+      </div>
+
+      <!-- Accurate Comparison Table -->
+      <div class="bg-ice rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm">
+        <div class="px-6 py-4 bg-navy text-white flex items-center justify-between">
+          <h3 class="font-bold text-base">Algorithm Comparison Matrix</h3>
+          <span class="text-xs font-mono text-sky-300">Kruskal's vs. Prim's vs. Dijkstra's</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-100 text-navy border-b border-slate-200 text-[11px] uppercase tracking-wider font-mono">
+                <th class="py-3.5 px-4">Algorithm</th>
+                <th class="py-3.5 px-4">Objective</th>
+                <th class="py-3.5 px-4">Paradigm</th>
+                <th class="py-3.5 px-4">Key Data Structure</th>
+                <th class="py-3.5 px-4">Time Complexity</th>
+                <th class="py-3.5 px-4">Space</th>
+                <th class="py-3.5 px-4">Best Network Type</th>
+                <th class="py-3.5 px-4">Negative Weights?</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 bg-white">
+              <tr class="hover:bg-sky-50/50 transition-colors">
+                <td class="py-4 px-4 font-bold text-navy whitespace-nowrap">Kruskal's</td>
+                <td class="py-4 px-4 text-slate-600">Minimum Spanning Tree (MST)</td>
+                <td class="py-4 px-4 text-slate-600">Greedy (Edge-based)</td>
+                <td class="py-4 px-4 font-mono text-xs text-emerald-700 font-semibold">Disjoint Set Union (DSU)</td>
+                <td class="py-4 px-4 font-mono text-xs font-semibold text-navy">O(E log E)</td>
+                <td class="py-4 px-4 font-mono text-xs text-slate-600">O(V + E)</td>
+                <td class="py-4 px-4 text-slate-600"><strong>Sparse</strong> networks</td>
+                <td class="py-4 px-4 text-emerald-700 font-medium">Works mathematically</td>
+              </tr>
+              <tr class="hover:bg-sky-50/50 transition-colors">
+                <td class="py-4 px-4 font-bold text-navy whitespace-nowrap">Prim's</td>
+                <td class="py-4 px-4 text-slate-600">Minimum Spanning Tree (MST)</td>
+                <td class="py-4 px-4 text-slate-600">Greedy (Vertex-based)</td>
+                <td class="py-4 px-4 font-mono text-xs text-sky-700 font-semibold">Binary Min-Heap</td>
+                <td class="py-4 px-4 font-mono text-xs font-semibold text-navy">O(E log V) Heap<br><span class="text-[11px] font-normal text-slate-500">O(V²) Matrix</span></td>
+                <td class="py-4 px-4 font-mono text-xs text-slate-600">O(V + E)</td>
+                <td class="py-4 px-4 text-slate-600"><strong>Dense</strong> networks</td>
+                <td class="py-4 px-4 text-emerald-700 font-medium">Works mathematically</td>
+              </tr>
+              <tr class="hover:bg-sky-50/50 transition-colors">
+                <td class="py-4 px-4 font-bold text-navy whitespace-nowrap">Dijkstra's</td>
+                <td class="py-4 px-4 text-slate-600">Single-Source Shortest Path</td>
+                <td class="py-4 px-4 text-slate-600">Greedy (Relaxation)</td>
+                <td class="py-4 px-4 font-mono text-xs text-cyan-700 font-semibold">Binary Min-Heap</td>
+                <td class="py-4 px-4 font-mono text-xs font-semibold text-navy">O((V + E) log V)</td>
+                <td class="py-4 px-4 font-mono text-xs text-slate-600">O(V + E)</td>
+                <td class="py-4 px-4 text-slate-600"><strong>Pressure / Path-critical</strong> distribution</td>
+                <td class="py-4 px-4 text-amber-700 font-medium">Non-negative only (pipe costs &gt; 0)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 4: CODE IMPLEMENTATIONS ==================== -->
+  <section id="code" class="py-14 lg:py-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="mb-6">
+        <span class="text-xs font-mono font-semibold uppercase tracking-wider text-aqua">Implementation</span>
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-navy mt-1">Verified Code Implementations</h2>
+        <p class="text-sm text-slate-600 mt-1">Clean, syntax-valid C and Python implementations ready for compilation and viva demonstration.</p>
+      </div>
+
+      <div class="bg-[#0B172A] rounded-2xl shadow-xl border border-slate-800 overflow-hidden">
+        <!-- Tabs Header -->
+        <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-[#0F213B] border-b border-slate-800">
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="switchCodeTab('kruskal_c')" id="tab-kruskal_c" class="code-tab px-3.5 py-1.5 rounded-lg text-xs font-mono font-semibold bg-sky-500 text-white transition-colors">Kruskal's (C)</button>
+            <button onclick="switchCodeTab('prim_c')" id="tab-prim_c" class="code-tab px-3.5 py-1.5 rounded-lg text-xs font-mono font-semibold text-slate-300 hover:bg-white/10 transition-colors">Prim's (C)</button>
+            <button onclick="switchCodeTab('kruskal_py')" id="tab-kruskal_py" class="code-tab px-3.5 py-1.5 rounded-lg text-xs font-mono font-semibold text-slate-300 hover:bg-white/10 transition-colors">Kruskal's (Python)</button>
+            <button onclick="switchCodeTab('dijkstra_py')" id="tab-dijkstra_py" class="code-tab px-3.5 py-1.5 rounded-lg text-xs font-mono font-semibold text-slate-300 hover:bg-white/10 transition-colors">Dijkstra's (Python)</button>
+          </div>
+          <button onclick="copyActiveCode()" id="copyBtn" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white/10 hover:bg-white/20 text-sky-200 flex items-center gap-1.5 transition-colors">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" /></svg>
+            <span id="copyBtnText">Copy Code</span>
+          </button>
+        </div>
+
+        <!-- Code Display (Populated strictly via textContent so <stdio.h> etc. never break) -->
+        <pre class="p-5 overflow-x-auto custom-scroll text-xs sm:text-sm font-mono text-slate-200 leading-relaxed"><code id="codeDisplay"></code></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 5: GROUP 2 TEAM ROSTER & FOOTER ==================== -->
+  <section id="team" class="py-14 lg:py-20 bg-white border-t border-slate-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center max-w-2xl mx-auto mb-10">
+        <span class="text-xs font-mono font-semibold uppercase tracking-wider text-aqua">Project Contributors</span>
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-navy mt-1">Group 2 Team Roster</h2>
+        <p class="text-sm text-slate-600 mt-1">Department of Computer Science &amp; Engineering, Haldia Institute of Technology</p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <!-- 1. Krishnendu Porel -->
+        <div class="p-5 rounded-2xl bg-ice border border-slate-200/80 hover:border-sky-400 hover:shadow-md transition-all text-center">
+          <div class="w-12 h-12 rounded-full bg-gradient-to-br from-navy to-sky-700 text-white font-bold text-sm flex items-center justify-center mx-auto mb-3 shadow-sm">KP</div>
+          <h3 class="font-bold text-navy text-sm">Krishnendu Porel</h3>
+          <div class="mt-2.5 space-y-1 text-xs font-mono text-slate-600">
+            <div class="bg-white px-2.5 py-1 rounded-lg border border-slate-200/70">Roll: 25/CSE/158</div>
+            <div class="text-[11px] text-slate-500">Univ: 10300125158</div>
+          </div>
+        </div>
+
+        <!-- 2. Leeja Mahato -->
+        <div class="p-5 rounded-2xl bg-ice border border-slate-200/80 hover:border-sky-400 hover:shadow-md transition-all text-center">
+          <div class="w-12 h-12 rounded-full bg-gradient-to-br from-sky-600 to-cyan-500 text-white font-bold text-sm flex items-center justify-center mx-auto mb-3 shadow-sm">LM</div>
+          <h3 class="font-bold text-navy text-sm">Leeja Mahato</h3>
+          <div class="mt-2.5 space-y-1 text-xs font-mono text-slate-600">
+            <div class="bg-white px-2.5 py-1 rounded-lg border border-slate-200/70">Roll: 25/CSE/159</div>
+            <div class="text-[11px] text-slate-500">Univ: 10300125159</div>
+          </div>
+        </div>
+
+        <!-- 3. Mahafujar Alam -->
+        <div class="p-5 rounded-2xl bg-ice border border-slate-200/80 hover:border-sky-400 hover:shadow-md transition-all text-center">
+          <div class="w-12 h-12 rounded-full bg-gradient-to-br from-cyan-600 to-emerald-500 text-white font-bold text-sm flex items-center justify-center mx-auto mb-3 shadow-sm">MA</div>
+          <h3 class="font-bold text-navy text-sm">Mahafujar Alam</h3>
+          <div class="mt-2.5 space-y-1 text-xs font-mono text-slate-600">
+            <div class="bg-white px-2.5 py-1 rounded-lg border border-slate-200/70">Roll: 25/CSE/160</div>
+            <div class="text-[11px] text-slate-500">Univ: 10300125160</div>
+          </div>
+        </div>
+
+        <!-- 4. Maisam Asif -->
+        <div class="p-5 rounded-2xl bg-ice border border-slate-200/80 hover:border-sky-400 hover:shadow-md transition-all text-center">
+          <div class="w-12 h-12 rounded-full bg-gradient-to-br from-navy to-cyan-600 text-white font-bold text-sm flex items-center justify-center mx-auto mb-3 shadow-sm">MA</div>
+          <h3 class="font-bold text-navy text-sm">Maisam Asif</h3>
+          <div class="mt-2.5 space-y-1 text-xs font-mono text-slate-600">
+            <div class="bg-white px-2.5 py-1 rounded-lg border border-slate-200/70">Roll: 25/CSE/161</div>
+            <div class="text-[11px] text-slate-500">Univ: 10300125161</div>
+          </div>
+        </div>
+
+        <!-- 5. Manikanchan Bhowmik -->
+        <div class="p-5 rounded-2xl bg-ice border border-slate-200/80 hover:border-sky-400 hover:shadow-md transition-all text-center">
+          <div class="w-12 h-12 rounded-full bg-gradient-to-br from-sky-700 to-emerald-600 text-white font-bold text-sm flex items-center justify-center mx-auto mb-3 shadow-sm">MB</div>
+          <h3 class="font-bold text-navy text-sm">Manikanchan Bhowmik</h3>
+          <div class="mt-2.5 space-y-1 text-xs font-mono text-slate-600">
+            <div class="bg-white px-2.5 py-1 rounded-lg border border-slate-200/70">Roll: 25/CSE/162</div>
+            <div class="text-[11px] text-slate-500">Univ: 10300125162</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Presentation Footer -->
+  <footer class="bg-navy text-slate-300 py-8 border-t border-sky-900/60">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-center md:text-left">
+      <div>
+        <div class="font-semibold text-white">PCC-CSE 301 • Data Structure &amp; Algorithm (2026–27)</div>
+        <div class="text-slate-400 text-xs mt-0.5">CA 2 Assignment (PPT) • Course Outcome: CO4 • Group 2</div>
+      </div>
+      <div class="text-sky-300 font-mono text-xs">
+        Department of CSE, Haldia Institute of Technology
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== INLINE MODAL FOR ADDING CUSTOM PIPE ==================== -->
+  <div id="pipeModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-navy/60 backdrop-blur-sm p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-sm w-full p-6">
+      <h3 class="text-lg font-bold text-navy mb-1">Add New Pipeline</h3>
+      <p id="pipeModalDesc" class="text-xs text-slate-500 mb-4">Enter positive pipeline laying cost in ₹ Lakhs.</p>
+      <label for="pipeCostInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Pipeline Cost (₹ Lakhs)</label>
+      <input id="pipeCostInput" type="number" min="1" max="999" value="10" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-sky-500 mb-1.5" />
+      <p id="pipeModalError" class="hidden text-xs text-red-600 mb-3">Please enter a positive integer cost (1–999).</p>
+      <div class="flex justify-end gap-2 mt-4">
+        <button onclick="closePipeModal()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700">Cancel</button>
+        <button onclick="confirmAddPipe()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-500 text-white shadow-sm">Add Pipe</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT APPLICATION LOGIC ==================== -->
+  <script>
+    // ------------------------------------------------------------------
+    // 1. MOBILE MENU TOGGLE
+    // ------------------------------------------------------------------
+    document.getElementById('mobileMenuBtn').addEventListener('click', () => {
+      document.getElementById('mobileMenu').classList.toggle('hidden');
+    });
+
+    // ------------------------------------------------------------------
+    // 2. VERIFIED WELL-SPACED PRESET NETWORKS (ZERO OVERLAPS)
+    // ------------------------------------------------------------------
+    const PRESETS = {
+      // 7 nodes (R0 + S1-S6), 11 weighted pipes
+      smartCity: {
+        nodes: [
+          { id: 0, code: 'R0', label: 'Reservoir R0', x: 105, y: 250, isReservoir: true },
+          { id: 1, code: 'S1', label: 'Sector S1', x: 270, y: 105 },
+          { id: 2, code: 'S2', label: 'Sector S2', x: 490, y: 95 },
+          { id: 3, code: 'S3', label: 'Sector S3', x: 350, y: 255 },
+          { id: 4, code: 'S4', label: 'Sector S4', x: 675, y: 175 },
+          { id: 5, code: 'S5', label: 'Sector S5', x: 275, y: 405 },
+          { id: 6, code: 'S6', label: 'Sector S6', x: 615, y: 395 }
+        ],
+        edges: [
+          { id: 'e1', u: 0, v: 1, w: 7 },
+          { id: 'e2', u: 0, v: 3, w: 9 },
+          { id: 'e3', u: 0, v: 5, w: 14 },
+          { id: 'e4', u: 1, v: 2, w: 10 },
+          { id: 'e5', u: 1, v: 3, w: 6 },
+          { id: 'e6', u: 2, v: 3, w: 11 },
+          { id: 'e7', u: 2, v: 4, w: 8 },
+          { id: 'e8', u: 3, v: 4, w: 12 },
+          { id: 'e9', u: 3, v: 5, w: 8 },
+          { id: 'e10', u: 4, v: 6, w: 9 },
+          { id: 'e11', u: 5, v: 6, w: 13 }
+        ]
+      },
+      // 6 nodes (T0 + 5 Campus blocks), 9 weighted pipes
+      campus: {
+        nodes: [
+          { id: 0, code: 'T0', label: 'Main Tank T0', x: 115, y: 250, isReservoir: true },
+          { id: 1, code: 'AC', label: 'Academic', x: 325, y: 110 },
+          { id: 2, code: 'HA', label: 'Hostel A', x: 615, y: 110 },
+          { id: 3, code: 'LB', label: 'Lab Block', x: 405, y: 265 },
+          { id: 4, code: 'HB', label: 'Hostel B', x: 285, y: 405 },
+          { id: 5, code: 'SC', label: 'Sports Complex', x: 635, y: 385 }
+        ],
+        edges: [
+          { id: 'c1', u: 0, v: 1, w: 5 },
+          { id: 'c2', u: 0, v: 4, w: 8 },
+          { id: 'c3', u: 0, v: 3, w: 11 },
+          { id: 'c4', u: 1, v: 2, w: 9 },
+          { id: 'c5', u: 1, v: 3, w: 4 },
+          { id: 'c6', u: 2, v: 3, w: 7 },
+          { id: 'c7', u: 2, v: 5, w: 10 },
+          { id: 'c8', u: 3, v: 4, w: 6 },
+          { id: 'c9', u: 4, v: 5, w: 12 }
+        ]
+      },
+      // 9 nodes (W0 + Z1-Z8), 14 weighted pipes
+      township: {
+        nodes: [
+          { id: 0, code: 'W0', label: 'Water Works W0', x: 95, y: 250, isReservoir: true },
+          { id: 1, code: 'Z1', label: 'Zone Z1', x: 245, y: 95 },
+          { id: 2, code: 'Z2', label: 'Zone Z2', x: 265, y: 250 },
+          { id: 3, code: 'Z3', label: 'Zone Z3', x: 245, y: 405 },
+          { id: 4, code: 'Z4', label: 'Zone Z4', x: 455, y: 145 },
+          { id: 5, code: 'Z5', label: 'Zone Z5', x: 465, y: 345 },
+          { id: 6, code: 'Z6', label: 'Zone Z6', x: 675, y: 95 },
+          { id: 7, code: 'Z7', label: 'Zone Z7', x: 700, y: 250 },
+          { id: 8, code: 'Z8', label: 'Zone Z8', x: 665, y: 405 }
+        ],
+        edges: [
+          { id: 't1', u: 0, v: 1, w: 6 },
+          { id: 't2', u: 0, v: 2, w: 5 },
+          { id: 't3', u: 0, v: 3, w: 9 },
+          { id: 't4', u: 1, v: 2, w: 4 },
+          { id: 't5', u: 1, v: 4, w: 8 },
+          { id: 't6', u: 2, v: 3, w: 7 },
+          { id: 't7', u: 2, v: 5, w: 6 },
+          { id: 't8', u: 3, v: 5, w: 10 },
+          { id: 't9', u: 4, v: 5, w: 5 },
+          { id: 't10', u: 4, v: 6, w: 7 },
+          { id: 't11', u: 5, v: 7, w: 8 },
+          { id: 't12', u: 5, v: 8, w: 6 },
+          { id: 't13', u: 6, v: 7, w: 5 },
+          { id: 't14', u: 7, v: 8, w: 9 }
+        ]
+      }
+    };
+
+    // ------------------------------------------------------------------
+    // 3. SIMULATOR STATE
+    // ------------------------------------------------------------------
+    let activePresetKey = 'smartCity';
+    let nodes = [];
+    let edges = [];
+    let nextNodeId = 10;
+    let nextEdgeId = 100;
+    let currentMode = 'select'; // 'select' | 'addNode' | 'addEdge' | 'delete'
+    let pendingEdgeStartNode = null;
+    let pendingEdgePair = null;
+    let draggingNode = null;
+
+    // Playback & Step Snapshots (enables clean Step Forward AND Step Back)
+    let steps = [];
+    let currentStepIndex = -1;
+    let playTimer = null;
+
+    // Active Visual State
+    let edgeStates = {};      // edgeId -> 'default' | 'evaluating' | 'accepted' | 'rejected'
+    let suppliedNodes = new Set();
+    let nodeDistances = {};   // nodeId -> number (used in Dijkstra mode)
+
+    const svg = document.getElementById('networkSvg');
+    const edgesLayer = document.getElementById('edgesLayer');
+    const nodesLayer = document.getElementById('nodesLayer');
+
+    // ------------------------------------------------------------------
+    // 4. PRESET, CONNECTIVITY & MODE MANAGEMENT
+    // ------------------------------------------------------------------
+    function loadPreset(key) {
+      pauseRun();
+      activePresetKey = key;
+      const preset = PRESETS[key];
+      nodes = preset.nodes.map(n => ({ ...n }));
+      edges = preset.edges.map(e => ({ ...e }));
+      nextNodeId = Math.max(...nodes.map(n => n.id)) + 1;
+
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.className = 'preset-btn px-3.5 py-2 rounded-xl text-xs font-semibold transition-all bg-white text-slate-700 border border-slate-200 hover:border-sky-400';
+      });
+      const activeBtn = document.getElementById(`preset-${key}`);
+      if (activeBtn) {
+        activeBtn.className = 'preset-btn px-3.5 py-2 rounded-xl text-xs font-semibold transition-all bg-navy text-white shadow-sm';
+      }
+
+      populateSourceDropdown();
+      resetVisualization();
+    }
+
+    function resetCurrentPreset() {
+      loadPreset(activePresetKey);
+    }
+
+    function populateSourceDropdown() {
+      const sel = document.getElementById('sourceNodeSelect');
+      const prev = sel.value;
+      sel.innerHTML = '';
+      nodes.forEach(n => {
+        const opt = document.createElement('option');
+        opt.value = n.id;
+        opt.textContent = n.label;
+        sel.appendChild(opt);
+      });
+      if ([...sel.options].some(o => o.value === prev)) {
+        sel.value = prev;
+      } else if (sel.options.length > 0) {
+        sel.selectedIndex = 0;
+      }
+    }
+
+    function getActiveSourceId() {
+      const sel = document.getElementById('sourceNodeSelect');
+      const val = parseInt(sel.value, 10);
+      if (!isNaN(val) && nodes.some(n => n.id === val)) return val;
+      return nodes.length > 0 ? nodes[0].id : null;
+    }
+
+    function checkGraphConnectivity() {
+      const banner = document.getElementById('disconnectedWarning');
+      if (nodes.length <= 1) {
+        banner.classList.add('hidden');
+        return true;
+      }
+      const startId = getActiveSourceId();
+      const visited = new Set([startId]);
+      const queue = [startId];
+      while (queue.length > 0) {
+        const curr = queue.shift();
+        edges.forEach(e => {
+          if (e.u === curr && !visited.has(e.v)) { visited.add(e.v); queue.push(e.v); }
+          if (e.v === curr && !visited.has(e.u)) { visited.add(e.u); queue.push(e.u); }
+        });
+      }
+      const isConnected = visited.size === nodes.length;
+      if (isConnected) banner.classList.add('hidden');
+      else banner.classList.remove('hidden');
+      return isConnected;
+    }
+
+    function setMode(mode) {
+      currentMode = mode;
+      pendingEdgeStartNode = null;
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.className = 'mode-btn px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-slate-100 text-slate-700 hover:bg-slate-200 transition-all';
+      });
+      const activeBtn = document.getElementById(`mode-${mode}`);
+      if (activeBtn) {
+        activeBtn.className = mode === 'delete'
+          ? 'mode-btn px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-red-600 text-white shadow-sm transition-all'
+          : 'mode-btn px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 bg-sky-600 text-white shadow-sm transition-all';
+      }
+
+      const hints = {
+        select: 'Tip: Drag any sector node to rearrange the city blueprint.',
+        addNode: 'Click anywhere on the blueprint grid to place a new sector node.',
+        addEdge: 'Click two sector nodes to connect them with a weighted pipeline.',
+        delete: 'Click any pipeline or sector node to remove it.'
+      };
+      document.getElementById('modeHint').textContent = hints[mode];
+      svg.style.cursor = mode === 'addNode' ? 'crosshair' : 'default';
+      renderGraph();
+    }
+
+    function onAlgoChange() {
+      const algo = document.getElementById('algoSelect').value;
+      const sourceWrap = document.getElementById('sourceNodeWrap');
+      const optLabel = document.getElementById('metricOptLabel');
+      const dsTitle = document.getElementById('dsInspectorTitle');
+
+      if (algo === 'dijkstra') {
+        sourceWrap.classList.remove('hidden');
+        optLabel.textContent = 'SPT Total Pipe Cost';
+        dsTitle.textContent = 'Distance Table (Node → Dist & Parent)';
+      } else if (algo === 'prim') {
+        sourceWrap.classList.remove('hidden');
+        optLabel.textContent = 'Optimized MST Cost';
+        dsTitle.textContent = 'Visited Set & Frontier Priority Queue';
+      } else {
+        sourceWrap.classList.add('hidden');
+        optLabel.textContent = 'Optimized MST Cost';
+        dsTitle.textContent = 'Disjoint Sets (Union-Find)';
+      }
+      resetVisualization();
+    }
+
+    function updateSpeedLabel() {
+      const val = parseInt(document.getElementById('speedSlider').value, 10);
+      const labels = { 1: 'Slow', 2: 'Normal', 3: 'Fast' };
+      document.getElementById('speedLabel').textContent = labels[val] || 'Normal';
+    }
+
+    function getStepDelayMs() {
+      const val = parseInt(document.getElementById('speedSlider').value, 10);
+      return val === 1 ? 1300 : val === 3 ? 380 : 800;
+    }
+
+    // ------------------------------------------------------------------
+    // 5. SVG INTERACTION (DRAG, ADD NODE, ADD PIPE, DELETE)
+    // ------------------------------------------------------------------
+    function getSvgPoint(evt) {
+      const pt = svg.createSVGPoint();
+      const clientX = evt.touches ? evt.touches[0].clientX : evt.clientX;
+      const clientY = evt.touches ? evt.touches[0].clientY : evt.clientY;
+      pt.x = clientX;
+      pt.y = clientY;
+      return pt.matrixTransform(svg.getScreenCTM().inverse());
+    }
+
+    svg.addEventListener('click', (evt) => {
+      if (currentMode !== 'addNode') return;
+      if (evt.target.closest('.node-group') || evt.target.closest('.edge-group')) return;
+
+      const pt = getSvgPoint(evt);
+      const x = Math.max(45, Math.min(755, Math.round(pt.x)));
+      const y = Math.max(45, Math.min(455, Math.round(pt.y)));
+      const newId = nextNodeId++;
+      nodes.push({ id: newId, code: `S${newId}`, label: `Sector S${newId}`, x, y });
+      populateSourceDropdown();
+      resetVisualization();
+    });
+
+    function startDrag(evt, node) {
+      if (currentMode !== 'select') return;
+      evt.stopPropagation();
+      draggingNode = node;
+    }
+
+    function onPointerMove(evt) {
+      if (!draggingNode) return;
+      evt.preventDefault();
+      const pt = getSvgPoint(evt);
+      draggingNode.x = Math.max(40, Math.min(760, Math.round(pt.x)));
+      draggingNode.y = Math.max(40, Math.min(460, Math.round(pt.y)));
+      renderGraph();
+    }
+
+    function endDrag() { draggingNode = null; }
+
+    window.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('mouseup', endDrag);
+    window.addEventListener('touchmove', onPointerMove, { passive: false });
+    window.addEventListener('touchend', endDrag);
+
+    function handleNodeClick(evt, node) {
+      evt.stopPropagation();
+      if (currentMode === 'delete') {
+        if (nodes.length <= 1) return; // Keep at least 1 node
+        nodes = nodes.filter(n => n.id !== node.id);
+        edges = edges.filter(e => e.u !== node.id && e.v !== node.id);
+        populateSourceDropdown();
+        resetVisualization();
+      } else if (currentMode === 'addEdge') {
+        if (pendingEdgeStartNode === null) {
+          pendingEdgeStartNode = node;
+          renderGraph();
+        } else if (pendingEdgeStartNode.id === node.id) {
+          // Prevent self-loop
+          pendingEdgeStartNode = null;
+          renderGraph();
+        } else {
+          // Prevent duplicate edges
+          const exists = edges.some(e =>
+            (e.u === pendingEdgeStartNode.id && e.v === node.id) ||
+            (e.u === node.id && e.v === pendingEdgeStartNode.id)
+          );
+          if (!exists) {
+            pendingEdgePair = { u: pendingEdgeStartNode, v: node };
+            openPipeModal(pendingEdgeStartNode.label, node.label);
+          }
+          pendingEdgeStartNode = null;
+          renderGraph();
+        }
+      }
+    }
+
+    function handleEdgeClick(evt, edge) {
+      evt.stopPropagation();
+      if (currentMode === 'delete') {
+        edges = edges.filter(e => e.id !== edge.id);
+        resetVisualization();
+      }
+    }
+
+    function openPipeModal(labelA, labelB) {
+      document.getElementById('pipeModalDesc').textContent = `Connect "${labelA}" ↔ "${labelB}". Enter positive cost:`;
+      document.getElementById('pipeModalError').classList.add('hidden');
+      const input = document.getElementById('pipeCostInput');
+      input.value = Math.floor(Math.random() * 12) + 4;
+      const modal = document.getElementById('pipeModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      input.focus();
+    }
+
+    function closePipeModal() {
+      const modal = document.getElementById('pipeModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      pendingEdgePair = null;
+    }
+
+    function confirmAddPipe() {
+      if (!pendingEdgePair) return;
+      const raw = document.getElementById('pipeCostInput').value.trim();
+      const val = Number(raw);
+      if (!Number.isInteger(val) || val < 1 || val > 999) {
+        document.getElementById('pipeModalError').classList.remove('hidden');
+        return;
+      }
+      edges.push({
+        id: 'e' + (nextEdgeId++),
+        u: pendingEdgePair.u.id,
+        v: pendingEdgePair.v.id,
+        w: val
+      });
+      closePipeModal();
+      resetVisualization();
+    }
+
+    // ------------------------------------------------------------------
+    // 6. SVG GRAPH RENDERER
+    // ------------------------------------------------------------------
+    function renderGraph() {
+      edgesLayer.innerHTML = '';
+      nodesLayer.innerHTML = '';
+
+      const algo = document.getElementById('algoSelect').value;
+      const activeSourceId = getActiveSourceId();
+      const nodeMap = new Map(nodes.map(n => [n.id, n]));
+
+      // Render Edges
+      edges.forEach(edge => {
+        const u = nodeMap.get(edge.u);
+        const v = nodeMap.get(edge.v);
+        if (!u || !v) return;
+
+        const state = edgeStates[edge.id] || 'default';
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', 'edge-group cursor-pointer');
+        g.addEventListener('click', (e) => handleEdgeClick(e, edge));
+
+        const hitLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        hitLine.setAttribute('x1', u.x); hitLine.setAttribute('y1', u.y);
+        hitLine.setAttribute('x2', v.x); hitLine.setAttribute('y2', v.y);
+        hitLine.setAttribute('stroke', 'transparent');
+        hitLine.setAttribute('stroke-width', '14');
+        g.appendChild(hitLine);
+
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', u.x); line.setAttribute('y1', u.y);
+        line.setAttribute('x2', v.x); line.setAttribute('y2', v.y);
+        line.setAttribute('stroke-linecap', 'round');
+
+        if (state === 'accepted') {
+          line.setAttribute('stroke', 'url(#waterGrad)');
+          line.setAttribute('stroke-width', '5.5');
+          line.setAttribute('class', 'pipe-glow');
+          g.appendChild(line);
+
+          const flowLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+          flowLine.setAttribute('x1', u.x); flowLine.setAttribute('y1', u.y);
+          flowLine.setAttribute('x2', v.x); flowLine.setAttribute('y2', v.y);
+          flowLine.setAttribute('stroke', '#E0F2FE');
+          flowLine.setAttribute('stroke-width', '2');
+          flowLine.setAttribute('class', 'pipe-flow-anim');
+          g.appendChild(flowLine);
+        } else if (state === 'evaluating') {
+          line.setAttribute('stroke', '#F59E0B');
+          line.setAttribute('stroke-width', '5');
+          line.setAttribute('class', 'pipe-eval-glow');
+          g.appendChild(line);
+        } else if (state === 'rejected') {
+          line.setAttribute('stroke', '#EF4444');
+          line.setAttribute('stroke-width', '2.5');
+          line.setAttribute('stroke-dasharray', '6 5');
+          line.setAttribute('opacity', '0.55');
+          g.appendChild(line);
+        } else {
+          line.setAttribute('stroke', '#94A3B8');
+          line.setAttribute('stroke-width', '2.5');
+          line.setAttribute('opacity', '0.75');
+          g.appendChild(line);
+        }
+
+        // Crisp cost pill at midpoint
+        const mx = (u.x + v.x) / 2;
+        const my = (u.y + v.y) / 2;
+
+        const pillBg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        pillBg.setAttribute('x', mx - 20);
+        pillBg.setAttribute('y', my - 10);
+        pillBg.setAttribute('width', '40');
+        pillBg.setAttribute('height', '20');
+        pillBg.setAttribute('rx', '10');
+        pillBg.setAttribute('fill', state === 'accepted' ? '#059669' : state === 'evaluating' ? '#D97706' : state === 'rejected' ? '#FEF2F2' : '#FFFFFF');
+        pillBg.setAttribute('stroke', state === 'accepted' ? '#10B981' : state === 'evaluating' ? '#F59E0B' : state === 'rejected' ? '#FCA5A5' : '#334155');
+        pillBg.setAttribute('stroke-width', '1.2');
+        g.appendChild(pillBg);
+
+        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        text.setAttribute('x', mx);
+        text.setAttribute('y', my + 3.5);
+        text.setAttribute('text-anchor', 'middle');
+        text.setAttribute('font-size', '10');
+        text.setAttribute('font-family', 'JetBrains Mono, monospace');
+        text.setAttribute('font-weight', '700');
+        text.setAttribute('fill', (state === 'accepted' || state === 'evaluating') ? '#FFFFFF' : state === 'rejected' ? '#DC2626' : '#0B1F3A');
+        text.textContent = `₹${edge.w}L`;
+        g.appendChild(text);
+
+        edgesLayer.appendChild(g);
+      });
+
+      // Render Nodes
+      nodes.forEach(node => {
+        const isSource = (algo === 'kruskal') ? !!node.isReservoir : (node.id === activeSourceId);
+        const isSupplied = suppliedNodes.has(node.id) || isSource;
+        const isPendingStart = pendingEdgeStartNode && pendingEdgeStartNode.id === node.id;
+
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', `node-group ${currentMode === 'select' ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'}`);
+        g.addEventListener('mousedown', (e) => startDrag(e, node));
+        g.addEventListener('touchstart', (e) => startDrag(e, node), { passive: true });
+        g.addEventListener('click', (e) => handleNodeClick(e, node));
+
+        if (isPendingStart) {
+          const ring = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+          ring.setAttribute('cx', node.x); ring.setAttribute('cy', node.y);
+          ring.setAttribute('r', '27');
+          ring.setAttribute('fill', 'none');
+          ring.setAttribute('stroke', '#0284C7');
+          ring.setAttribute('stroke-width', '2.5');
+          ring.setAttribute('stroke-dasharray', '4 3');
+          g.appendChild(ring);
+        }
+
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', node.x); circle.setAttribute('cy', node.y);
+        circle.setAttribute('r', isSource ? '22' : '18');
+        circle.setAttribute('fill', isSource ? '#0B1F3A' : isSupplied ? '#0284C7' : '#FFFFFF');
+        circle.setAttribute('stroke', isSource ? '#38BDF8' : isSupplied ? '#0369A1' : '#475569');
+        circle.setAttribute('stroke-width', isSource ? '3.2' : '2.2');
+        if (isSupplied) circle.setAttribute('class', 'node-supplied-glow');
+        g.appendChild(circle);
+
+        if (isSource) {
+          const drop = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          drop.setAttribute('d', `M${node.x} ${node.y - 9} C${node.x + 7} ${node.y - 1} ${node.x + 7} ${node.y + 8} ${node.x} ${node.y + 8} C${node.x - 7} ${node.y + 8} ${node.x - 7} ${node.y - 1} ${node.x} ${node.y - 9} Z`);
+          drop.setAttribute('fill', '#38BDF8');
+          g.appendChild(drop);
+        } else {
+          const idText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          idText.setAttribute('x', node.x); idText.setAttribute('y', node.y + 4);
+          idText.setAttribute('text-anchor', 'middle');
+          idText.setAttribute('font-size', '11');
+          idText.setAttribute('font-weight', '700');
+          idText.setAttribute('font-family', 'JetBrains Mono, monospace');
+          idText.setAttribute('fill', isSupplied ? '#FFFFFF' : '#1E293B');
+          idText.textContent = node.code || `S${node.id}`;
+          g.appendChild(idText);
+        }
+
+        // Node label below
+        const labelText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        labelText.setAttribute('x', node.x);
+        labelText.setAttribute('y', node.y + (isSource ? 36 : 32));
+        labelText.setAttribute('text-anchor', 'middle');
+        labelText.setAttribute('font-size', '11');
+        labelText.setAttribute('font-weight', '600');
+        labelText.setAttribute('fill', '#0B1F3A');
+        labelText.textContent = node.label;
+        g.appendChild(labelText);
+
+        // Dijkstra shortest distance badge above node
+        if (algo === 'dijkstra' && nodeDistances[node.id] !== undefined && nodeDistances[node.id] !== Infinity) {
+          const dVal = `d=${nodeDistances[node.id]}L`;
+          const dRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+          dRect.setAttribute('x', node.x - 22);
+          dRect.setAttribute('y', node.y - 38);
+          dRect.setAttribute('width', '44');
+          dRect.setAttribute('height', '16');
+          dRect.setAttribute('rx', '8');
+          dRect.setAttribute('fill', '#0B1F3A');
+          g.appendChild(dRect);
+
+          const dText = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+          dText.setAttribute('x', node.x);
+          dText.setAttribute('y', node.y - 26.5);
+          dText.setAttribute('text-anchor', 'middle');
+          dText.setAttribute('font-size', '9.5');
+          dText.setAttribute('font-family', 'JetBrains Mono, monospace');
+          dText.setAttribute('font-weight', '600');
+          dText.setAttribute('fill', '#38BDF8');
+          dText.textContent = dVal;
+          g.appendChild(dText);
+        }
+
+        nodesLayer.appendChild(g);
+      });
+    }
+
+    // ------------------------------------------------------------------
+    // 7. ALGORITHM STEP GENERATORS (WITH FULL SNAPSHOTS FOR STEP BACK)
+    // ------------------------------------------------------------------
+    function getNodeCode(id) {
+      const n = nodes.find(x => x.id === id);
+      return n ? (n.code || n.label) : `S${id}`;
+    }
+
+    function cloneState(es, sn, nd = {}) {
+      return {
+        edgeStates: { ...es },
+        suppliedNodes: new Set(sn),
+        nodeDistances: { ...nd }
+      };
+    }
+
+    function buildKruskalSteps() {
+      const stepList = [];
+      const sorted = [...edges].sort((a, b) => a.w - b.w);
+
+      const parent = {};
+      const rank = {};
+      nodes.forEach(n => { parent[n.id] = n.id; rank[n.id] = 0; });
+
+      function find(i) {
+        if (parent[i] !== i) parent[i] = find(parent[i]);
+        return parent[i];
+      }
+      function union(a, b) {
+        const ra = find(a), rb = find(b);
+        if (ra === rb) return false;
+        if (rank[ra] < rank[rb]) parent[ra] = rb;
+        else if (rank[ra] > rank[rb]) parent[rb] = ra;
+        else { parent[rb] = ra; rank[ra]++; }
+        return true;
+      }
+      function getGroups() {
+        const groups = {};
+        nodes.forEach(n => {
+          const r = find(n.id);
+          if (!groups[r]) groups[r] = [];
+          groups[r].push(n.code || `S${n.id}`);
+        });
+        return Object.values(groups);
+      }
+
+      const es = {};
+      const sn = new Set();
+      let optCost = 0;
+      let selectedCount = 0;
+
+      for (let i = 0; i < sorted.length; i++) {
+        const e = sorted[i];
+        es[e.id] = 'evaluating';
+        stepList.push({
+          ...cloneState(es, sn),
+          type: 'eval',
+          log: `Checking pipe ${getNodeCode(e.u)}–${getNodeCode(e.v)} (₹${e.w}L)...`,
+          optCost,
+          selectedCount,
+          inspectorHtml: renderKruskalInspector(sorted, i, getGroups())
+        });
+
+        if (union(e.u, e.v)) {
+          es[e.id] = 'accepted';
+          sn.add(e.u); sn.add(e.v);
+          optCost += e.w;
+          selectedCount++;
+          stepList.push({
+            ...cloneState(es, sn),
+            type: 'accept',
+            log: `Checked pipe ${getNodeCode(e.u)}–${getNodeCode(e.v)} (₹${e.w}L): Added to MST — merges sets.`,
+            optCost,
+            selectedCount,
+            inspectorHtml: renderKruskalInspector(sorted, i + 1, getGroups())
+          });
+          if (selectedCount === nodes.length - 1) break;
+        } else {
+          es[e.id] = 'rejected';
+          stepList.push({
+            ...cloneState(es, sn),
+            type: 'reject',
+            log: `Checked pipe ${getNodeCode(e.u)}–${getNodeCode(e.v)} (₹${e.w}L): Rejected — would form a cycle!`,
+            optCost,
+            selectedCount,
+            inspectorHtml: renderKruskalInspector(sorted, i + 1, getGroups())
+          });
+        }
+      }
+      return stepList;
+    }
+
+    function renderKruskalInspector(sorted, idx, groups) {
+      const groupBadges = groups.map(g =>
+        `<span class="inline-block px-2 py-0.5 rounded bg-sky-100 text-sky-900 font-mono text-[10px] mr-1 mb-1">{${g.join(', ')}}</span>`
+      ).join('');
+      const nextEdges = sorted.slice(idx, idx + 4).map(e =>
+        `<div class="flex justify-between font-mono text-[10px] py-0.5 border-b border-slate-100"><span>${getNodeCode(e.u)}–${getNodeCode(e.v)}</span><span class="font-semibold text-navy">₹${e.w}L</span></div>`
+      ).join('') || '<div class="text-[10px] text-emerald-600 font-semibold">All candidate pipes processed!</div>';
+
+      return `
+        <div class="mb-2"><div class="text-[10px] font-bold uppercase text-slate-400 mb-1">Disjoint Sets (${groups.length})</div>${groupBadges}</div>
+        <div><div class="text-[10px] font-bold uppercase text-slate-400 mb-1">Next Sorted Pipes</div>${nextEdges}</div>
+      `;
+    }
+
+    function buildPrimSteps() {
+      const stepList = [];
+      const startId = getActiveSourceId();
+      if (startId === null) return stepList;
+
+      const visited = new Set([startId]);
+      const es = {};
+      let optCost = 0;
+      let selectedCount = 0;
+
+      while (visited.size < nodes.length) {
+        const frontier = edges
+          .filter(e => (visited.has(e.u) && !visited.has(e.v)) || (visited.has(e.v) && !visited.has(e.u)))
+          .sort((a, b) => a.w - b.w);
+
+        if (frontier.length === 0) break;
+
+        const best = frontier[0];
+        const nextNodeId = visited.has(best.u) ? best.v : best.u;
+
+        es[best.id] = 'evaluating';
+        stepList.push({
+          ...cloneState(es, visited),
+          type: 'eval',
+          log: `Min-Heap top: ${getNodeCode(best.u)}–${getNodeCode(best.v)} (₹${best.w}L)...`,
+          optCost,
+          selectedCount,
+          inspectorHtml: renderPrimInspector(visited, frontier)
+        });
+
+        visited.add(nextNodeId);
+        es[best.id] = 'accepted';
+        optCost += best.w;
+        selectedCount++;
+
+        stepList.push({
+          ...cloneState(es, visited),
+          type: 'accept',
+          log: `Connected ${getNodeCode(nextNodeId)} via ₹${best.w}L pipe — added to MST.`,
+          optCost,
+          selectedCount,
+          inspectorHtml: renderPrimInspector(visited, frontier.slice(1))
+        });
+      }
+      return stepList;
+    }
+
+    function renderPrimInspector(visited, frontier) {
+      const visHtml = [...visited].map(id =>
+        `<span class="inline-block px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono text-[10px] mr-1 mb-1">${getNodeCode(id)}</span>`
+      ).join('');
+      const pqHtml = frontier.slice(0, 4).map(e =>
+        `<div class="flex justify-between font-mono text-[10px] py-0.5 border-b border-slate-100"><span>${getNodeCode(e.u)}–${getNodeCode(e.v)}</span><span class="font-semibold text-navy">₹${e.w}L</span></div>`
+      ).join('') || '<div class="text-[10px] text-emerald-600 font-semibold">Frontier empty!</div>';
+
+      return `
+        <div class="mb-2"><div class="text-[10px] font-bold uppercase text-slate-400 mb-1">Visited Set (${visited.size})</div>${visHtml}</div>
+        <div><div class="text-[10px] font-bold uppercase text-slate-400 mb-1">Priority Queue (Frontier)</div>${pqHtml}</div>
+      `;
+    }
+
+    function buildDijkstraSteps() {
+      const stepList = [];
+      const startId = getActiveSourceId();
+      if (startId === null) return stepList;
+
+      const dist = {};
+      const parentNode = {};
+      const parentEdge = {};
+      const unvisited = new Set();
+      const settled = new Set();
+
+      nodes.forEach(n => {
+        dist[n.id] = Infinity;
+        parentNode[n.id] = null;
+        unvisited.add(n.id);
+      });
+      dist[startId] = 0;
+
+      const es = {};
+
+      while (unvisited.size > 0) {
+        let u = null;
+        let minD = Infinity;
+        unvisited.forEach(id => {
+          if (dist[id] < minD) { minD = dist[id]; u = id; }
+        });
+        if (u === null || minD === Infinity) break;
+
+        unvisited.delete(u);
+        settled.add(u);
+
+        // Lock in the shortest-path tree edge that settled u
+        if (parentEdge[u]) {
+          es[parentEdge[u]] = 'accepted';
+        }
+
+        const currentSptEdges = Object.keys(es).filter(k => es[k] === 'accepted');
+        const currentSptCost = currentSptEdges.reduce((sum, eid) => {
+          const obj = edges.find(x => x.id === eid);
+          return sum + (obj ? obj.w : 0);
+        }, 0);
+
+        stepList.push({
+          ...cloneState(es, settled, dist),
+          type: 'accept',
+          log: `Settled ${getNodeCode(u)} with shortest distance d = ${dist[u]}L.`,
+          optCost: currentSptCost,
+          selectedCount: currentSptEdges.length,
+          inspectorHtml: renderDijkstraInspector(dist, parentNode, settled)
+        });
+
+        // Relax neighbors
+        const adj = edges.filter(e => e.u === u || e.v === u);
+        for (const e of adj) {
+          const v = e.u === u ? e.v : e.u;
+          if (!unvisited.has(v)) continue;
+
+          const prevEdgeState = es[e.id] || 'default';
+          es[e.id] = 'evaluating';
+
+          const alt = dist[u] + e.w;
+          const improved = alt < dist[v];
+          if (improved) {
+            dist[v] = alt;
+            parentNode[v] = u;
+            parentEdge[v] = e.id;
+          }
+
+          stepList.push({
+            ...cloneState(es, settled, dist),
+            type: 'eval',
+            log: `Relaxed ${getNodeCode(u)}→${getNodeCode(v)} (₹${e.w}L): ${improved ? `Updated d[${getNodeCode(v)}] = ${alt}L` : `No shorter path`}.`,
+            optCost: currentSptCost,
+            selectedCount: currentSptEdges.length,
+            inspectorHtml: renderDijkstraInspector(dist, parentNode, settled)
+          });
+
+          es[e.id] = prevEdgeState;
+        }
+      }
+      return stepList;
+    }
+
+    function renderDijkstraInspector(dist, parentNode, settled) {
+      const rows = nodes.map(n => {
+        const d = dist[n.id] === Infinity ? '∞' : `₹${dist[n.id]}L`;
+        const p = parentNode[n.id] !== null ? getNodeCode(parentNode[n.id]) : '—';
+        const cls = settled.has(n.id) ? 'text-emerald-700 font-semibold' : 'text-slate-600';
+        return `<div class="flex justify-between font-mono text-[10px] py-0.5 border-b border-slate-100 ${cls}"><span>${getNodeCode(n.id)}</span><span>d=${d} (via ${p})</span></div>`;
+      }).join('');
+      return `<div class="text-[10px] font-bold uppercase text-slate-400 mb-1">Shortest Distance Table</div>${rows}`;
+    }
+
+    // ------------------------------------------------------------------
+    // 8. PLAYBACK ENGINE (RUN, PAUSE, STEP FORWARD, STEP BACK, RESET)
+    // ------------------------------------------------------------------
+    function resetVisualization() {
+      pauseRun();
+      checkGraphConnectivity();
+
+      edgeStates = {};
+      suppliedNodes = new Set();
+      nodeDistances = {};
+      const src = getActiveSourceId();
+      if (src !== null) suppliedNodes.add(src);
+
+      steps = [];
+      currentStepIndex = -1;
+
+      updateMetrics(0, 0);
+      document.getElementById('statusBadge').textContent = 'Ready';
+      document.getElementById('statusBadge').className = 'px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-sky-100 text-sky-800';
+      document.getElementById('stepCounter').textContent = 'Step 0 / 0';
+      document.getElementById('executionLog').innerHTML = '<div class="text-slate-400 italic">Ready. Click Run Full or Step Forward to begin.</div>';
+      document.getElementById('dsInspectorContent').innerHTML = 'Click <strong>Run Full</strong> or <strong>Step Forward</strong> to inspect the live data structures.';
+
+      renderGraph();
+    }
+
+    function prepareStepsIfNeeded() {
+      if (steps.length > 0) return;
+      const algo = document.getElementById('algoSelect').value;
+      if (algo === 'kruskal') steps = buildKruskalSteps();
+      else if (algo === 'prim') steps = buildPrimSteps();
+      else steps = buildDijkstraSteps();
+    }
+
+    function applyStepAtIndex(idx) {
+      if (idx < 0) {
+        resetVisualization();
+        return;
+      }
+      const step = steps[idx];
+      edgeStates = { ...step.edgeStates };
+      suppliedNodes = new Set(step.suppliedNodes);
+      nodeDistances = { ...step.nodeDistances };
+
+      document.getElementById('stepCounter').textContent = `Step ${idx + 1} / ${steps.length}`;
+      updateMetrics(step.optCost, step.selectedCount);
+      document.getElementById('dsInspectorContent').innerHTML = step.inspectorHtml;
+
+      // Rebuild log up to idx so Step Back stays 100% synchronized
+      const logEl = document.getElementById('executionLog');
+      logEl.innerHTML = '';
+      for (let i = 0; i <= idx; i++) {
+        const s = steps[i];
+        const colorClass = s.type === 'accept' ? 'text-emerald-300 border-emerald-400' : s.type === 'reject' ? 'text-red-300 border-red-400' : 'text-amber-200 border-amber-400';
+        const entry = document.createElement('div');
+        entry.className = `${colorClass} border-l-2 pl-2`;
+        entry.textContent = `Step ${i + 1}: ${s.log}`;
+        logEl.appendChild(entry);
+      }
+      logEl.scrollTop = logEl.scrollHeight;
+
+      if (idx + 1 >= steps.length) {
+        document.getElementById('statusBadge').textContent = 'Completed';
+        document.getElementById('statusBadge').className = 'px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-emerald-100 text-emerald-800';
+      } else {
+        document.getElementById('statusBadge').textContent = 'Running...';
+        document.getElementById('statusBadge').className = 'px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-amber-100 text-amber-800';
+      }
+
+      renderGraph();
+    }
+
+    function stepForward() {
+      prepareStepsIfNeeded();
+      if (steps.length === 0) return;
+      if (currentStepIndex + 1 >= steps.length) {
+        pauseRun();
+        return;
+      }
+      currentStepIndex++;
+      applyStepAtIndex(currentStepIndex);
+      if (currentStepIndex + 1 >= steps.length) pauseRun();
+    }
+
+    function stepBackward() {
+      pauseRun();
+      if (currentStepIndex <= 0) {
+        resetVisualization();
+        return;
+      }
+      currentStepIndex--;
+      applyStepAtIndex(currentStepIndex);
+    }
+
+    function togglePlayPause() {
+      if (playTimer) {
+        pauseRun();
+        return;
+      }
+      prepareStepsIfNeeded();
+      if (steps.length === 0) return;
+      if (currentStepIndex + 1 >= steps.length) {
+        currentStepIndex = -1;
+      }
+
+      const btn = document.getElementById('btnPlayPause');
+      btn.className = 'px-4 py-2 rounded-xl text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-white shadow-sm flex items-center gap-1.5 transition-all';
+      document.getElementById('playPauseLabel').textContent = 'Pause';
+
+      stepForward();
+      if (currentStepIndex + 1 < steps.length) {
+        playTimer = setInterval(() => {
+          if (currentStepIndex + 1 >= steps.length) pauseRun();
+          else stepForward();
+        }, getStepDelayMs());
+      }
+    }
+
+    function pauseRun() {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      const btn = document.getElementById('btnPlayPause');
+      if (btn) {
+        btn.className = 'px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm flex items-center gap-1.5 transition-all';
+        document.getElementById('playPauseLabel').textContent = 'Run Full';
+      }
+    }
+
+    function updateMetrics(optCost, selectedCount) {
+      const rawCost = edges.reduce((sum, e) => sum + e.w, 0);
+      const saved = optCost > 0 ? Math.max(0, rawCost - optCost) : 0;
+      // Guard against division by zero
+      const pct = (rawCost > 0 && optCost > 0) ? Math.round((saved / rawCost) * 100) : 0;
+      const targetPipes = Math.max(0, nodes.length - 1);
+
+      document.getElementById('metricRawCost').textContent = `₹${rawCost}L`;
+      document.getElementById('metricOptCost').textContent = `₹${optCost}L`;
+      document.getElementById('metricSaved').textContent = `₹${saved}L (${pct}%)`;
+      document.getElementById('pipesSelectedBadge').textContent = `${selectedCount} / ${targetPipes} Pipes`;
+    }
+
+    // ------------------------------------------------------------------
+    // 9. VERIFIED CODE IMPLEMENTATIONS (RENDERED VIA textContent)
+    // ------------------------------------------------------------------
+    const CODE_SNIPPETS = {
+      kruskal_c: `// Kruskal's Algorithm for Minimum Cost Water Supply Network (C)
+// Time Complexity: O(E log E) | Space Complexity: O(V + E)
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct {
+    int u, v, cost;
+} Pipe;
+
+int parent[100], rankArr[100];
+
+int findSet(int i) {
+    if (parent[i] != i)
+        parent[i] = findSet(parent[i]); // Path Compression
+    return parent[i];
+}
+
+void unionSet(int a, int b) {
+    int rootA = findSet(a), rootB = findSet(b);
+    if (rootA != rootB) {
+        if (rankArr[rootA] < rankArr[rootB])
+            parent[rootA] = rootB;
+        else if (rankArr[rootA] > rankArr[rootB])
+            parent[rootB] = rootA;
+        else {
+            parent[rootB] = rootA;
+            rankArr[rootA]++;
+        }
+    }
+}
+
+int comparePipes(const void *a, const void *b) {
+    return ((Pipe *)a)->cost - ((Pipe *)b)->cost;
+}
+
+void kruskalMST(Pipe pipes[], int V, int E) {
+    qsort(pipes, E, sizeof(Pipe), comparePipes);
+    for (int i = 0; i < V; i++) {
+        parent[i] = i;
+        rankArr[i] = 0;
+    }
+
+    int totalCost = 0, selected = 0;
+    printf("Optimal Water Pipelines (Kruskal's MST):\\n");
+    for (int i = 0; i < E && selected < V - 1; i++) {
+        if (findSet(pipes[i].u) != findSet(pipes[i].v)) {
+            unionSet(pipes[i].u, pipes[i].v);
+            printf("  Sector %d -- Sector %d : Rs %d Lakhs\\n",
+                   pipes[i].u, pipes[i].v, pipes[i].cost);
+            totalCost += pipes[i].cost;
+            selected++;
+        }
+    }
+    printf("Minimum Total Cost: Rs %d Lakhs\\n", totalCost);
+}`,
+
+      prim_c: `// Prim's Algorithm for Minimum Cost Water Supply Network (C)
+// Time Complexity: O(V^2) with Matrix | O(E log V) with Binary Min-Heap
+#include <stdio.h>
+#include <limits.h>
+#include <stdbool.h>
+
+#define V 7
+
+int minKey(int key[], bool inMST[]) {
+    int min = INT_MAX, minIndex = -1;
+    for (int v = 0; v < V; v++) {
+        if (!inMST[v] && key[v] < min) {
+            min = key[v];
+            minIndex = v;
+        }
+    }
+    return minIndex;
+}
+
+void primMST(int graph[V][V]) {
+    int parent[V], key[V];
+    bool inMST[V];
+
+    for (int i = 0; i < V; i++) {
+        key[i] = INT_MAX;
+        inMST[i] = false;
+        parent[i] = -1;
+    }
+
+    key[0] = 0; // Start from Main Reservoir (Node 0)
+
+    for (int count = 0; count < V - 1; count++) {
+        int u = minKey(key, inMST);
+        if (u == -1) break; // Guard against disconnected graphs
+        inMST[u] = true;
+
+        for (int v = 0; v < V; v++) {
+            if (graph[u][v] > 0 && !inMST[v] && graph[u][v] < key[v]) {
+                parent[v] = u;
+                key[v] = graph[u][v];
+            }
+        }
+    }
+
+    int totalCost = 0;
+    printf("Optimal Water Pipelines (Prim's MST):\\n");
+    for (int i = 1; i < V; i++) {
+        if (parent[i] != -1) {
+            printf("  Sector %d -- Sector %d : Rs %d Lakhs\\n",
+                   parent[i], i, graph[i][parent[i]]);
+            totalCost += graph[i][parent[i]];
+        }
+    }
+    printf("Minimum Total Cost: Rs %d Lakhs\\n", totalCost);
+}`,
+
+      kruskal_py: `# Kruskal's Algorithm with Disjoint Set Union (Python)
+# Time Complexity: O(E log E) | Space Complexity: O(V + E)
+
+class DisjointSet:
+    def __init__(self, n):
+        self.parent = list(range(n))
+        self.rank = [0] * n
+
+    def find(self, x):
+        if self.parent[x] != x:
+            self.parent[x] = self.find(self.parent[x])  # Path compression
+        return self.parent[x]
+
+    def union(self, a, b):
+        ra, rb = self.find(a), self.find(b)
+        if ra == rb:
+            return False  # Cycle detected
+        if self.rank[ra] < self.rank[rb]:
+            self.parent[ra] = rb
+        elif self.rank[ra] > self.rank[rb]:
+            self.parent[rb] = ra
+        else:
+            self.parent[rb] = ra
+            self.rank[ra] += 1
+        return True
+
+def kruskal_water_network(num_sectors, pipes):
+    # pipes: list of tuples (cost, u, v)
+    pipes.sort()
+    dsu = DisjointSet(num_sectors)
+    mst, total_cost = [], 0
+
+    for cost, u, v in pipes:
+        if dsu.union(u, v):
+            mst.append((u, v, cost))
+            total_cost += cost
+            if len(mst) == num_sectors - 1:
+                break
+
+    return mst, total_cost`,
+
+      dijkstra_py: `# Dijkstra's Shortest Path Tree Algorithm (Python)
+# Time Complexity: O((V + E) log V) | Space Complexity: O(V + E)
+import heapq
+
+def dijkstra_water_network(adj_list, source=0):
+    """
+    adj_list: { u: [(cost, v), ...], ... }
+    Returns shortest distances and parent map from the Main Reservoir.
+    """
+    dist = {node: float('inf') for node in adj_list}
+    parent = {node: None for node in adj_list}
+    dist[source] = 0
+
+    min_heap = [(0, source)]
+
+    while min_heap:
+        curr_dist, u = heapq.heappop(min_heap)
+        if curr_dist > dist[u]:
+            continue
+
+        for weight, v in adj_list[u]:
+            if curr_dist + weight < dist[v]:
+                dist[v] = curr_dist + weight
+                parent[v] = u
+                heapq.heappush(min_heap, (dist[v], v))
+
+    return dist, parent`
+    };
+
+    let activeCodeTab = 'kruskal_c';
+
+    function switchCodeTab(tabKey) {
+      activeCodeTab = tabKey;
+      // Using textContent guarantees <stdio.h>, <limits.h>, and a < b render 100% faithfully
+      document.getElementById('codeDisplay').textContent = CODE_SNIPPETS[tabKey];
+      document.querySelectorAll('.code-tab').forEach(btn => {
+        btn.className = 'code-tab px-3.5 py-1.5 rounded-lg text-xs font-mono font-semibold text-slate-300 hover:bg-white/10 transition-colors';
+      });
+      document.getElementById(`tab-${tabKey}`).className = 'code-tab px-3.5 py-1.5 rounded-lg text-xs font-mono font-semibold bg-sky-500 text-white transition-colors';
+    }
+
+    function copyActiveCode() {
+      const text = CODE_SNIPPETS[activeCodeTab];
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        const btnText = document.getElementById('copyBtnText');
+        btnText.textContent = 'Copied!';
+        setTimeout(() => { btnText.textContent = 'Copy Code'; }, 1800);
+      } catch (err) {
+        // Silent fallback
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // ------------------------------------------------------------------
+    // 10. INITIALIZATION
+    // ------------------------------------------------------------------
+    window.addEventListener('DOMContentLoaded', () => {
+      loadPreset('smartCity');
+      switchCodeTab('kruskal_c');
+      updateSpeedLabel();
+    });
+  </script>
+</body>
+</html>
